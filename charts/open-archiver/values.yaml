@@ -226,7 +226,7 @@ postgresql:
   enabled: true
   image:
     repository: postgres
-    tag: 17.11-alpine
+    tag: 17.12-alpine
     digest: ""
     pullPolicy: IfNotPresent
   # The app connects as its own role, which owns the database but is not a superuser, so a SQL

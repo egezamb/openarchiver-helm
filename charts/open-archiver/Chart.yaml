@@ -42,7 +42,7 @@ annotations:
     - name: open-archiver
       image: logiclabshq/open-archiver:v0.7.0
     - name: postgresql
-      image: postgres:17.11-alpine
+      image: postgres:17.12-alpine
     - name: valkey
       image: valkey/valkey:8.1.10-alpine
     - name: meilisearch
