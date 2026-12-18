@@ -41,8 +41,9 @@ env:
 # -- Heap ceiling of the indexing worker in MB (INDEXING_WORKER_MAX_OLD_SPACE_MB). It shares the
 # container with the frontend, API, ingestion worker and scheduler, so keep it well below
 # resources.limits.memory. When the container runs out of memory, most current clusters (cgroup v2)
-# restart the whole container; on older ones the kernel kills only the biggest process, and a
-# killed API is not restarted inside the container until the liveness probe notices.
+# restart the whole container; on older ones the kernel kills only the biggest process. Since
+# v0.7.0 the app restarts a stopped API or frontend after five seconds, as it already did for the
+# workers, so the liveness probe below is only the last resort.
 indexingWorkerMaxOldSpaceMb: 1536
 
 # -- Extra environment variables for the app container, as a list of EnvVar objects
