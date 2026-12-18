@@ -37,7 +37,7 @@ jobs:
             charts/open-archiver/ci/bundled-values.yaml
           scenarios: |
             upgrade-without-values
-          # The first start installs Node dependencies and runs the migrations.
+          # The first start runs the database migrations before the app serves.
           timeout: 12m
 
       # The summary shows report.md; the artifact keeps report.json and the run log for a closer look.
