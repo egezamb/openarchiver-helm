@@ -286,7 +286,7 @@ valkey:
   enabled: true
   image:
     repository: valkey/valkey
-    tag: 8.1.10-alpine
+    tag: 8.1.13-alpine
     digest: ""
     pullPolicy: IfNotPresent
   auth:
