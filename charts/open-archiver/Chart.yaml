@@ -44,7 +44,7 @@ annotations:
     - name: postgresql
       image: postgres:17.12-alpine
     - name: valkey
-      image: valkey/valkey:8.1.10-alpine
+      image: valkey/valkey:8.1.13-alpine
     - name: meilisearch
       image: getmeili/meilisearch:v1.38.2
     - name: tika
