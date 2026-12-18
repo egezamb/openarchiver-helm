@@ -1,7 +1,7 @@
 name: Helmbulance
 
 # Day-two checks on a live release: upgrades without the install-time values, the restarts and
-# Secret changes they cause, and an upgrade from the version users run now. Uses Helmbulance (https://github.com/egezamb/helmbulance), which
+# Secret changes they cause, and an upgrade from the version users run now. Uses Helmbulance (https://github.com/Git-Hospital/helmbulance), which
 # installs the chart into a throwaway kind cluster on the runner.
 on:
   pull_request:
