@@ -1,0 +1,12 @@
+# The archive in an S3 bucket (MinIO), with the keys in values and the pod in a user namespace.
+# Rendered and validated in CI, not installed.
+storage:
+  type: s3
+  s3:
+    endpoint: http://minio.example.internal:9000
+    bucket: mail-archive
+    region: us-east-1
+    forcePathStyle: true
+    accessKeyId: example
+    secretAccessKey: example-only
+hostUsers: false
