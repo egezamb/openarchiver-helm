@@ -109,7 +109,7 @@ Back up these together:
 - the archive volume or bucket;
 - the chart's Secrets (`kubectl -n <namespace> get secret -l app.kubernetes.io/instance=<release> -o yaml`).
 
-`ENCRYPTION_KEY` protects the stored mailbox credentials, and `STORAGE_ENCRYPTION_KEY` protects the archived files. Without them that data cannot be read.
+`ENCRYPTION_KEY` protects the stored mailbox credentials, API keys and two-factor secrets, and `STORAGE_ENCRYPTION_KEY` protects the archived files. Without them that data cannot be read.
 
 The Meilisearch index can be rebuilt from the database and the archive. Its snapshots stay on the Meilisearch volume, so copy them elsewhere if you rely on them.
 

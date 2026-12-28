@@ -65,8 +65,9 @@ secrets:
   existingSecret: ""
   # -- Signs login tokens (key: jwt-secret)
   jwtSecret: ""
-  # -- Encrypts stored mailbox credentials (key: encryption-key). Any string works; the chart
-  # generates 64 hex characters. Losing it makes the saved credentials unreadable.
+  # -- Encrypts mailbox credentials, API keys and two-factor secrets in the database (key:
+  # encryption-key). Any string works; the chart generates 64 hex characters, keeps the key on
+  # upgrades and refuses a different one, because what was saved with a key cannot be read without it.
   encryptionKey: ""
   # -- Optional, 64 hex characters; encrypts archived files at rest (key: storage-encryption-key).
   # Not generated. Once set, the chart keeps it on upgrades and refuses a different one, because
