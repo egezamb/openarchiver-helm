@@ -76,7 +76,7 @@ spec:
             - name: MEILI_DUMP_DIR
               value: /meili_data/dumps
             - name: MEILI_SCHEDULE_SNAPSHOT
-              value: {{ .Values.meilisearch.snapshotInterval | quote }}
+              value: {{ .Values.meilisearch.snapshotInterval | int64 | quote }}
             - name: MEILI_MASTER_KEY
               valueFrom:
                 secretKeyRef:

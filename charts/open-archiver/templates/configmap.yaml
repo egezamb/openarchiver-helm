@@ -43,5 +43,6 @@ data:
   {{- end }}
   INDEXING_WORKER_MAX_OLD_SPACE_MB: {{ .Values.indexingWorkerMaxOldSpaceMb | quote }}
   {{- range $key, $value := .Values.env }}
-  {{ $key }}: {{ $value | toString | quote }}
+  {{- /* A number from a values file is a float, and toString would print a large one as 1.2e+06. */}}
+  {{ $key }}: {{ ternary (toJson $value) (toString $value) (kindIs "float64" $value) | quote }}
   {{- end }}

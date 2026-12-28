@@ -1,0 +1,19 @@
+suite: bundled Meilisearch
+templates:
+  - templates/meilisearch.yaml
+release:
+  name: oa
+tests:
+  # Meilisearch takes a whole number of seconds, not 1.2096e+06, the way Go prints a large float.
+  - it: writes a long snapshot interval as whole seconds
+    documentSelector:
+      path: kind
+      value: StatefulSet
+    values:
+      - values/large-numbers.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MEILI_SCHEDULE_SNAPSHOT
+            value: "1209600"
