@@ -128,7 +128,7 @@ kubectl -n archive delete secret,pvc -l app.kubernetes.io/instance=archive
 ## Security
 
 - **App container (Pod Security `baseline`).**
-  - The Open Archiver image runs as root, because its entrypoint installs dependencies and writes to `/app` on every start.
+  - The Open Archiver image runs as root: it sets no other user, and its files under `/app` belong to root.
   - All capabilities are dropped, privilege escalation is off, and seccomp is `RuntimeDefault`.
   - User namespaces are off by default. Where the cluster supports them (Kubernetes 1.33+), set `hostUsers: false` to map root in the container to an unprivileged user on the node.
 - **Bundled services (`restricted`).** They run as fixed non-root users with read-only root filesystems.
