@@ -1,0 +1,31 @@
+suite: app configuration
+templates:
+  - templates/configmap.yaml
+release:
+  name: oa
+tests:
+  # Helm reads a number in a values file as a float, and Go prints a float from 1e6 on as 1.2e+06,
+  # which the app does not take for an integer: it logs a warning and uses its default. `values`
+  # reads a file as `helm -f` does; `set` would give an integer and hide this.
+  - it: writes numbers in env the way they were given
+    values:
+      - values/large-numbers.yaml
+    asserts:
+      - equal:
+          path: data.INDEXING_PARSE_TIMEOUT_MS
+          value: "1200000"
+      - equal:
+          path: data.BODY_SIZE_LIMIT
+          value: "5368709120"
+      - equal:
+          path: data.SMALL_INTEGER
+          value: "5"
+      - equal:
+          path: data.FRACTION
+          value: "0.25"
+      - equal:
+          path: data.FLAG
+          value: "true"
+      - equal:
+          path: data.SYNC_FREQUENCY
+          value: "* * * * *"
