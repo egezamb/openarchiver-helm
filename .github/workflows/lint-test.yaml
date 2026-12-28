@@ -63,7 +63,7 @@ jobs:
           # newest one kubeconform has schemas for (yannh/kubernetes-json-schema stops at 1.34), so
           # a removed or new API version shows up before users hit it.
           for k8s in 1.27.0 1.30.0 1.34.0; do
-            for values in "" charts/open-archiver/ci/*-values.yaml; do
+            for values in "" charts/open-archiver/ci/*-values.yaml tests/render/*-values.yaml; do
               echo "::group::kubeconform $k8s ${values:-defaults}"
               helm template ci charts/open-archiver --kube-version "$k8s" ${values:+-f "$values"} \
                 | ./kubeconform -strict -summary -kubernetes-version "$k8s"

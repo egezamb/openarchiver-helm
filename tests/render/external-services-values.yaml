@@ -1,0 +1,36 @@
+# Every bundled service replaced by an external one, behind an Ingress. Rendered and validated in CI,
+# not installed: chart-testing installs what is in the chart's ci/, and these servers do not exist.
+appUrl: https://archive.example.com
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 100m
+  tls:
+    - secretName: archive-tls
+      hosts:
+        - archive.example.com
+postgresql:
+  enabled: false
+externalDatabase:
+  host: postgres.example.internal
+  port: 5433
+  database: open_archive
+  username: archive@corp
+  existingSecret: archive-external
+  sslMode: verify-full
+valkey:
+  enabled: false
+externalRedis:
+  host: redis.example.internal
+  tls: true
+  existingSecret: archive-external
+meilisearch:
+  enabled: false
+externalMeilisearch:
+  url: http://meilisearch.example.internal:7700
+  existingSecret: archive-external
+tika:
+  enabled: false
+externalTika:
+  url: http://tika.example.internal:9998

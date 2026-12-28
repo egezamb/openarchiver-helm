@@ -1,0 +1,66 @@
+# The guards in templates/ingress.yaml: each stops an install that would look fine and then refuse
+# every login, or send the login cookie in clear text.
+suite: ingress
+templates:
+  - templates/ingress.yaml
+release:
+  name: oa
+set:
+  appUrl: https://archive.example.com
+  ingress.enabled: true
+  ingress.tls:
+    - secretName: archive-tls
+      hosts:
+        - archive.example.com
+tests:
+  - it: routes the host of appUrl to the web UI
+    asserts:
+      - equal:
+          path: spec.rules[0].host
+          value: archive.example.com
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service
+          value:
+            name: oa-open-archiver
+            port:
+              name: http
+      - equal:
+          path: spec.tls[0].secretName
+          value: archive-tls
+
+  - it: refuses an appUrl whose host the Ingress does not serve
+    set:
+      appUrl: https://mail.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: appUrl host "mail.example.com" is not one of ingress.hosts
+
+  - it: accepts an appUrl with a port
+    set:
+      appUrl: https://archive.example.com:8443
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: refuses plain HTTP
+    set:
+      appUrl: http://archive.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: ingress needs appUrl with https:// and ingress.tls
+
+  - it: refuses an Ingress without TLS
+    set:
+      ingress.tls: []
+    asserts:
+      - failedTemplate:
+          errorPattern: ingress needs appUrl with https:// and ingress.tls
+
+  - it: allows plain HTTP when asked to
+    set:
+      appUrl: http://archive.example.com
+      ingress.tls: []
+      ingress.allowInsecureHttp: true
+    asserts:
+      - notExists:
+          path: spec.tls

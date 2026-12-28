@@ -29,3 +29,56 @@ tests:
       - equal:
           path: data.SYNC_FREQUENCY
           value: "* * * * *"
+
+  - it: refuses a variable the chart sets itself
+    set:
+      env.DATABASE_URL: postgresql://elsewhere
+    asserts:
+      - failedTemplate:
+          errorPattern: env.DATABASE_URL is set by the chart
+
+  - it: refuses a storage variable, which has its own values
+    set:
+      env.STORAGE_TYPE: s3
+    asserts:
+      - failedTemplate:
+          errorPattern: env.STORAGE_TYPE is set by the chart
+
+  - it: refuses a secret in env, which ends up in a ConfigMap
+    set:
+      env.SMTP_PASSWORD: hunter2
+    asserts:
+      - failedTemplate:
+          errorPattern: env.SMTP_PASSWORD looks like a secret
+
+  # pg reads the parameter as sslmode; under any other name the connection is not verified.
+  - it: passes the external database's TLS mode in its URL, and no password
+    values:
+      - ../render/external-services-values.yaml
+    asserts:
+      - equal:
+          path: data.DATABASE_URL
+          value: postgresql://archive%40corp@postgres.example.internal:5433/open_archive?sslmode=verify-full
+      - equal:
+          path: data.REDIS_HOST
+          value: redis.example.internal
+      - equal:
+          path: data.REDIS_TLS_ENABLED
+          value: "true"
+      - equal:
+          path: data.MEILI_HOST
+          value: http://meilisearch.example.internal:7700
+
+  - it: stores the archive in the bucket it is given
+    values:
+      - ../render/s3-values.yaml
+    asserts:
+      - equal:
+          path: data.STORAGE_TYPE
+          value: s3
+      - equal:
+          path: data.STORAGE_S3_BUCKET
+          value: mail-archive
+      - equal:
+          path: data.STORAGE_S3_FORCE_PATH_STYLE
+          value: "true"
