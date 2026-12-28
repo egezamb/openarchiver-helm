@@ -4,5 +4,5 @@ chart-dirs:
 target-branch: main
 validate-maintainers: true
 check-version-increment: true
-# The first start downloads Node dependencies and runs migrations.
+# The first start runs the database migrations before the pod is ready.
 helm-extra-args: --timeout 10m
