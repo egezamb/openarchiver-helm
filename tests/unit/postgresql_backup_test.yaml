@@ -1,0 +1,102 @@
+suite: PostgreSQL backup
+templates:
+  - templates/postgresql-backup.yaml
+release:
+  name: oa
+tests:
+  - it: is off by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: does not try to back up an external database
+    set:
+      postgresql.enabled: false
+      postgresql.backup.enabled: true
+      externalDatabase.host: db.example.com
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # A claim from the chart would hold up `helm install --wait` until the first backup runs.
+  - it: asks for a claim instead of creating one
+    set:
+      postgresql.backup.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: postgresql.backup.existingClaim is required when postgresql.backup.enabled is true
+
+  - it: dumps as the app's role, with the server's own image
+    set:
+      postgresql.backup.enabled: true
+      postgresql.backup.existingClaim: shared
+      postgresql.image.tag: 17.99-alpine
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: postgres:17.99-alpine
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: PGUSER
+            value: open_archiver
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: PGPASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: oa-open-archiver-postgresql
+                key: password
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+      - notExists:
+          path: spec.timeZone
+
+  - it: writes to the given claim, in a directory of the release's own
+    set:
+      postgresql.backup.enabled: true
+      postgresql.backup.existingClaim: shared
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.volumes[0].persistentVolumeClaim.claimName
+          value: shared
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: BACKUP_DIR
+            value: NAMESPACE/oa-open-archiver-postgresql-backup
+
+  - it: stops a run that hangs, which would block every later one
+    set:
+      postgresql.backup.enabled: true
+      postgresql.backup.existingClaim: shared
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.activeDeadlineSeconds
+          value: 21600
+
+  # Keeping none would delete the dump that was just written.
+  - it: refuses to keep no dump at all
+    set:
+      postgresql.backup.enabled: true
+      postgresql.backup.existingClaim: shared
+      postgresql.backup.keep: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: keep
+
+  # Kubernetes refuses a CronJob name over 52 characters.
+  - it: stays within the CronJob name limit with a long release name
+    release:
+      name: a-release-name-that-is-as-long-as-helm-lets-it-be-53c
+    set:
+      postgresql.backup.enabled: true
+      postgresql.backup.existingClaim: shared
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: ^.{1,52}$

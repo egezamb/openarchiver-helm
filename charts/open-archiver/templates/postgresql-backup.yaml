@@ -1,0 +1,100 @@
+{{- if and .Values.postgresql.enabled .Values.postgresql.backup.enabled }}
+{{- $backup := .Values.postgresql.backup }}
+{{- $name := include "open-archiver.componentName" (dict "root" . "component" "postgresql-backup") }}
+{{- $labels := include "open-archiver.componentLabels" (dict "root" . "component" "postgresql-backup") }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  schedule: {{ $backup.schedule | quote }}
+  {{- with $backup.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  concurrencyPolicy: Forbid
+  # A run missed for longer than this (node or control plane down) waits for the next one.
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      # Forbid skips every later run while one is active, and a pod that hangs (a volume held on
+      # another node, a lock) stays active without failing.
+      activeDeadlineSeconds: {{ $backup.activeDeadlineSeconds | int }}
+      template:
+        metadata:
+          labels:
+            {{- include "open-archiver.componentPodLabels" (dict "root" . "component" "postgresql-backup" "image" .Values.postgresql.image) | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          {{- include "open-archiver.componentPodSpec" (dict "root" . "values" .Values.postgresql) | nindent 10 }}
+          securityContext:
+            fsGroupChangePolicy: OnRootMismatch
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            fsGroup: 70
+          containers:
+            - name: pg-dump
+              # The server's own image, so pg_dump is never older than the server, which it refuses.
+              image: {{ include "open-archiver.componentImage" .Values.postgresql.image }}
+              imagePullPolicy: {{ .Values.postgresql.image.pullPolicy }}
+              securityContext:
+                {{- include "open-archiver.componentSecurityContext" 70 | nindent 16 }}
+              command:
+                - sh
+                - -c
+                - |
+                  set -eu
+                  umask 077
+                  # A directory per release, so two that share a volume do not rotate each other's dumps.
+                  mkdir -p "/backup/$BACKUP_DIR"
+                  cd "/backup/$BACKUP_DIR"
+                  # Left by a run that was killed. A day old, so not the one a second run is writing:
+                  # a job started by hand does not count for concurrencyPolicy.
+                  find . -maxdepth 1 -name 'postgresql-*.part' -mmin +1440 -exec rm -f {} +
+                  file="postgresql-$(date -u +%Y%m%dT%H%M%SZ).dump"
+                  trap 'rm -f "$file.part"' EXIT
+                  pg_dump -Fc -f "$file.part"
+                  # Reads the whole dump back, unlike --list, which stops at the table of contents.
+                  pg_restore -f /dev/null "$file.part"
+                  mv "$file.part" "$file"
+                  echo "wrote $file, $(wc -c < "$file") bytes"
+                  # Reached only after a good dump, so failing runs never use up the old ones.
+                  ls postgresql-*.dump | sort -r | tail -n "+$((KEEP + 1))" | while read -r old; do
+                    rm -- "$old"
+                    echo "removed $old"
+                  done
+              env:
+                - name: BACKUP_DIR
+                  value: {{ printf "%s/%s" .Release.Namespace $name | quote }}
+                - name: KEEP
+                  value: {{ $backup.keep | int | quote }}
+                - name: PGHOST
+                  value: {{ include "open-archiver.database.host" . | quote }}
+                # The app's role owns the database, which is enough to dump it.
+                - name: PGUSER
+                  value: {{ .Values.postgresql.auth.username | quote }}
+                - name: PGDATABASE
+                  value: {{ .Values.postgresql.auth.database | quote }}
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "open-archiver.database.secretName" . }}
+                      key: {{ .Values.postgresql.auth.existingSecretPasswordKey }}
+              {{- with $backup.resources }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: {{ required "postgresql.backup.existingClaim is required when postgresql.backup.enabled is true" $backup.existingClaim }}
+{{- end }}

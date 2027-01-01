@@ -221,8 +221,9 @@ serviceAccount:
 # StatefulSet volume templates are immutable. Grow a volume by editing its PVC, if the StorageClass
 # allows expansion. A major PostgreSQL upgrade (17 → 18) needs a dump and restore, and switching
 # between the alpine and debian images changes text sorting, which can corrupt text indexes.
-# Back up with: kubectl exec <fullname>-postgresql-0 -- pg_dump -U postgres -Fc <db>, where <fullname> is
-# <release>-open-archiver, or just <release> when the release name already contains open-archiver.
+# Back up with postgresql.backup below, or by hand: kubectl exec <fullname>-postgresql-0 -- pg_dump -U
+# postgres -Fc <db>, where <fullname> is <release>-open-archiver, or just <release> when the release
+# name already contains open-archiver.
 postgresql:
   enabled: true
   image:
@@ -263,6 +264,27 @@ postgresql:
   nodeSelector: {}
   tolerations: []
   affinity: {}
+  # Scheduled pg_dump of the bundled database, in custom format, onto a volume you provide.
+  backup:
+    enabled: false
+    # -- Existing PersistentVolumeClaim for the dumps, required. Not created by the chart: with most
+    # StorageClasses it would stay Pending until the first backup, and `helm install --wait` with it.
+    # The volume must be writable for UID or GID 70; NFS and EFS usually ignore fsGroup.
+    existingClaim: ""
+    # -- Cron expression. Runs in UTC unless timeZone is set, e.g. Europe/Warsaw.
+    schedule: "15 2 * * *"
+    timeZone: ""
+    # -- How many dumps stay on the volume. The oldest goes only after a new one was written and read
+    # back, so a failing backup never removes the last good one.
+    keep: 7
+    # -- Seconds after which a run that hangs is stopped, so that it does not block the next ones
+    activeDeadlineSeconds: 21600
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
 
 # Used when postgresql.enabled is false
 externalDatabase:

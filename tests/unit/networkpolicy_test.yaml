@@ -77,3 +77,27 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: lets the backup job reach PostgreSQL and nothing else
+    set:
+      postgresql.backup.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 6
+      - equal:
+          path: spec.ingress[0].from[1].podSelector.matchLabels["app.kubernetes.io/component"]
+          value: postgresql-backup
+        documentSelector:
+          path: metadata.name
+          value: oa-open-archiver-postgresql
+      - equal:
+          path: spec.egress[0].to[0].podSelector.matchLabels["app.kubernetes.io/component"]
+          value: postgresql
+        documentSelector:
+          path: metadata.name
+          value: oa-open-archiver-postgresql-backup
+      - notExists:
+          path: spec.ingress
+        documentSelector:
+          path: metadata.name
+          value: oa-open-archiver-postgresql-backup

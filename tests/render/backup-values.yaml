@@ -1,0 +1,6 @@
+# The scheduled backup of the bundled PostgreSQL.
+postgresql:
+  backup:
+    enabled: true
+    existingClaim: archive-db-backups
+    timeZone: Europe/Warsaw
