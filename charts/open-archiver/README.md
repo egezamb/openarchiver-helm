@@ -113,13 +113,98 @@ Back up these together:
 
 The Meilisearch index can be rebuilt from the database and the archive. Its snapshots stay on the Meilisearch volume, so copy them elsewhere if you rely on them.
 
-For the bundled PostgreSQL:
+For the bundled PostgreSQL, the chart can run a scheduled dump onto a volume you provide. Create the claim first; it is not part of the release, so `helm uninstall` leaves it alone:
+
+```sh
+kubectl -n archive apply -f - <<'EOF'
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: archive-db-backups
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi   # room for keep + 1 dumps
+EOF
+```
+
+```yaml
+postgresql:
+  backup:
+    enabled: true
+    existingClaim: archive-db-backups
+    schedule: "15 2 * * *"
+    timeZone: Europe/Warsaw   # UTC when left out
+    keep: 7
+```
+
+A CronJob writes a `pg_dump` in custom format to `<namespace>/<release>-open-archiver-postgresql-backup/` on that volume, reads it back in full, and only then removes the oldest one beyond `keep`. Good to know:
+
+- A volume in the same cluster is lost with the cluster. Use storage that outlives it, or copy the dumps elsewhere. On NFS or EFS make the directory writable for UID 70.
+- It does not cover an `externalDatabase`.
+- If the database loses its data, the next dumps are valid but without it, and rotate the good ones away. Suspend the CronJob first when something looks wrong.
+- Watch that it keeps succeeding: `kubectl -n archive get cronjob archive-open-archiver-postgresql-backup -o jsonpath='{.status.lastSuccessfulTime}'`.
+
+To run one now:
+
+```sh
+kubectl -n archive create job --from=cronjob/archive-open-archiver-postgresql-backup backup-now
+kubectl -n archive logs -f job/backup-now
+```
+
+### Restore
+
+Fetch a dump through a pod that mounts the volume, and delete the pod afterwards, or it may hold the volume on its node:
+
+```sh
+kubectl -n archive apply -f - <<'EOF'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: backup-reader
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 70, runAsGroup: 70, fsGroup: 70}
+  containers:
+    - name: reader
+      image: postgres:17.12-alpine
+      command: [sleep, "3600"]
+      volumeMounts: [{name: backup, mountPath: /backup}]
+  volumes:
+    - name: backup
+      persistentVolumeClaim: {claimName: archive-db-backups}
+EOF
+kubectl -n archive wait pod/backup-reader --for=condition=Ready
+kubectl -n archive exec backup-reader -- find /backup -name '*.dump'
+kubectl -n archive exec backup-reader -- cat /backup/archive/archive-open-archiver-postgresql-backup/FILE.dump > FILE.dump
+kubectl -n archive delete pod backup-reader
+```
+
+Restore into a new, empty database, not over the old one: a migration that ran after the dump leaves tables that `pg_restore --clean` does not know about. This keeps the old database under another name and needs room for both:
+
+```sh
+kubectl -n archive patch cronjob archive-open-archiver-postgresql-backup -p '{"spec":{"suspend":true}}'
+kubectl -n archive scale deployment archive-open-archiver --replicas=0
+kubectl -n archive wait --for=delete pod --timeout=2m \
+  -l app.kubernetes.io/instance=archive,app.kubernetes.io/component=app
+kubectl -n archive exec archive-open-archiver-postgresql-0 -- psql -U postgres -v ON_ERROR_STOP=1 \
+  -c 'ALTER DATABASE open_archive RENAME TO open_archive_before_restore' \
+  -c 'CREATE DATABASE open_archive OWNER open_archiver TEMPLATE template0'
+kubectl -n archive exec -i archive-open-archiver-postgresql-0 -- \
+  pg_restore -U postgres --single-transaction --no-owner --role=open_archiver -d open_archive < FILE.dump
+kubectl -n archive scale deployment archive-open-archiver --replicas=1
+kubectl -n archive patch cronjob archive-open-archiver-postgresql-backup -p '{"spec":{"suspend":false}}'
+```
+
+Files archived after the dump are still on the archive volume but no longer in the database. Once the app looks right, drop `open_archive_before_restore`.
+
+Or take a single dump by hand, without the CronJob:
 
 ```sh
 kubectl -n archive exec archive-open-archiver-postgresql-0 -- pg_dump -U postgres -Fc open_archive > open_archive.dump
 ```
 
-`helm uninstall` keeps the generated Secrets and the archive volume, on purpose. To remove everything:
+`helm uninstall` keeps the generated Secrets and the archive volume, on purpose. To remove everything but your backup claim:
 
 ```sh
 kubectl -n archive delete secret,pvc -l app.kubernetes.io/instance=archive
@@ -135,7 +220,7 @@ kubectl -n archive delete secret,pvc -l app.kubernetes.io/instance=archive
 - **PostgreSQL roles.** The app connects as its own role, which owns the database but is not a superuser. The `postgres` superuser can only log in through the local socket (`kubectl exec`).
 - **NetworkPolicy** (on by default, needs a CNI that enforces it).
   - Only the web UI port of the app is reachable. The internal API port is not.
-  - PostgreSQL, Valkey, Meilisearch and Tika accept connections from the app only, and have no egress.
+  - PostgreSQL, Valkey, Meilisearch and Tika accept connections from the app only (PostgreSQL also from its backup job), and have no egress.
   - Tika parses untrusted attachments and has no authentication of its own. If your CNI does not enforce NetworkPolicy, consider turning Tika off.
 - **TLS to external services.**
   - Use `sslMode: verify-full`; `require` encrypts but does not check the server. For a private CA, mount the bundle with `extraVolumes`/`extraVolumeMounts` and set `NODE_EXTRA_CA_CERTS` in `extraEnv`.
