@@ -3,7 +3,7 @@ name: open-archiver
 description: Self-hosted email archiving with full-text search. Runs Open Archiver with optional bundled PostgreSQL, Valkey, Meilisearch and Apache Tika.
 type: application
 # Version of the chart itself. Bump it on every change to the chart.
-version: 0.3.1
+version: 0.4.0
 # Version of Open Archiver the chart deploys by default (the image tag).
 appVersion: "v0.7.0"
 kubeVersion: ">=1.27.0-0"
@@ -23,12 +23,8 @@ maintainers:
 annotations:
   # Read by Artifact Hub (https://artifacthub.io/docs/topics/annotations/helm/).
   artifacthub.io/changes: |
-    - kind: fixed
-      description: Numbers of 1000000 and more in env and meilisearch.snapshotInterval are written as whole numbers, not as 1.2e+06
-    - kind: changed
-      description: An upgrade that sets secrets.encryptionKey to another value than the key in use is refused
-    - kind: fixed
-      description: The README says what the encryption key protects and why the image runs as root
+    - kind: added
+      description: postgresql.backup runs a scheduled pg_dump of the bundled database onto an existing claim
   artifacthub.io/license: Apache-2.0
   artifacthub.io/links: |
     - name: Chart source
